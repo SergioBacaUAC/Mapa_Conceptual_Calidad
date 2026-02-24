@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calidad en los Sistemas de Información</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=DM+Mono:wght@300;400;500&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0d14;
+    --surface: #111520;
+    --border: #1e2535;
+    --gold: #d4a843;
+    --gold-light: #f0c865;
+    --gold-dim: rgba(212,168,67,0.15);
+    --teal: #3ecfcf;
+    --rose: #e05c7a;
+    --violet: #9b72e8;
+    --green: #4ecb82;
+    --orange: #e8844d;
+    --text: #e8e4dc;
+    --muted: #7a8099;
+    --glow: rgba(212,168,67,0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'DM Mono', monospace;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.5;
+  }
+
+  header {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    padding: 3rem 2rem 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.4em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+    opacity: 0.8;
+  }
+
+  header h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.8rem, 4vw, 3.2rem);
+    font-weight: 900;
+    color: var(--text);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  header h1 span {
+    color: var(--gold);
+  }
+
+  .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 0.8rem;
+    letter-spacing: 0.15em;
+  }
+
+  /* MAP CONTAINER */
+  #map-container {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 2rem 1rem 4rem;
+  }
+
+  #canvas-svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* NODES */
+  .node {
+    position: absolute;
+    z-index: 10;
+    cursor: pointer;
+    transition: transform 0.3s ease;
+  }
+
+  .node:hover { transform: scale(1.05); }
+
+  .node-inner {
+    border-radius: 12px;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid;
+    backdrop-filter: blur(6px);
+    text-align: center;
+    transition: box-shadow 0.3s ease, border-color 0.3s ease;
+  }
+
+  .node:hover .node-inner {
+    box-shadow: 0 0 28px var(--glow);
+  }
+
+  /* CENTER NODE */
+  .node-center .node-inner {
+    background: linear-gradient(135deg, rgba(212,168,67,0.18), rgba(212,168,67,0.06));
+    border-color: var(--gold);
+    border-width: 2px;
+    padding: 1.4rem 1.8rem;
+    border-radius: 16px;
+    box-shadow: 0 0 40px rgba(212,168,67,0.2), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .node-center .node-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--gold-light);
+    line-height: 1.3;
+  }
+
+  .node-center .node-def {
+    font-size: 0.6rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+    letter-spacing: 0.05em;
+    max-width: 180px;
+  }
+
+  /* BRANCH NODES */
+  .node-branch .node-inner {
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+  }
+
+  .node-branch .node-label {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+  }
+
+  .node-branch .node-icon {
+    font-size: 1.2rem;
+    margin-bottom: 0.3rem;
+    display: block;
+  }
+
+  /* LEAF NODES */
+  .node-leaf .node-inner {
+    padding: 0.5rem 0.8rem;
+    border-radius: 8px;
+  }
+
+  .node-leaf .node-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 400;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+  }
+
+  .node-leaf .node-desc {
+    font-size: 0.55rem;
+    color: var(--muted);
+    margin-top: 0.2rem;
+    line-height: 1.3;
+  }
+
+  /* COLOR THEMES PER BRANCH */
+  .theme-gold .node-inner { background: rgba(212,168,67,0.08); border-color: rgba(212,168,67,0.45); }
+  .theme-gold .node-label { color: var(--gold-light); }
+  .theme-gold .node-inner:hover { border-color: var(--gold); }
+
+  .theme-teal .node-inner { background: rgba(62,207,207,0.07); border-color: rgba(62,207,207,0.4); }
+  .theme-teal .node-label { color: var(--teal); }
+
+  .theme-rose .node-inner { background: rgba(224,92,122,0.07); border-color: rgba(224,92,122,0.4); }
+  .theme-rose .node-label { color: var(--rose); }
+
+  .theme-violet .node-inner { background: rgba(155,114,232,0.07); border-color: rgba(155,114,232,0.4); }
+  .theme-violet .node-label { color: var(--violet); }
+
+  .theme-green .node-inner { background: rgba(78,203,130,0.07); border-color: rgba(78,203,130,0.4); }
+  .theme-green .node-label { color: var(--green); }
+
+  .theme-orange .node-inner { background: rgba(232,132,77,0.07); border-color: rgba(232,132,77,0.4); }
+  .theme-orange .node-label { color: var(--orange); }
+
+  /* TOOLTIP */
+  #tooltip {
+    position: fixed;
+    z-index: 1000;
+    background: var(--surface);
+    border: 1px solid var(--gold);
+    border-radius: 10px;
+    padding: 0.9rem 1.1rem;
+    max-width: 260px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+
+  #tooltip.visible { opacity: 1; }
+
+  #tooltip h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.85rem;
+    color: var(--gold-light);
+    margin-bottom: 0.4rem;
+  }
+
+  #tooltip p {
+    font-size: 0.65rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* LEGEND */
+  .legend {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    padding: 1.5rem 2rem;
+    border-top: 1px solid var(--border);
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ANIMATED LINES ON SVG */
+  .connector {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    animation: dash 20s linear infinite;
+    opacity: 0.45;
+  }
+
+  .connector-main {
+    stroke-width: 2;
+    stroke-dasharray: none;
+    opacity: 0.6;
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -200; }
+  }
+
+  /* PULSE on center */
+  @keyframes pulse-ring {
+    0% { r: 0; opacity: 0.6; }
+    100% { r: 80px; opacity: 0; }
+  }
+
+  .pulse-circle {
+    animation: pulse-ring 3s ease-out infinite;
+  }
+
+  /* FADE IN */
+  .node { animation: fadeUp 0.6s ease forwards; opacity: 0; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Universidad Andina del Cusco · Ing. Sistemas</p>
+  <h1>La <span>Calidad</span> en los<br>Sistemas de Información</h1>
+  <p class="subtitle">Sergio Sebastian Baca Vivanco · Mapa Conceptual Interactivo</p>
+</header>
+
+<div id="map-container">
+  <svg id="canvas-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <!-- Nodes inserted by JS -->
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#d4a843"></div>Núcleo Central</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3ecfcf"></div>Calidad Proyectos</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e05c7a"></div>Calidad Personas</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#9b72e8"></div>Calidad Software</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#4ecb82"></div>Calidad Servicios</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e8844d"></div>Calidad Procesos</div>
+</div>
+
+<div id="tooltip">
+  <h3 id="tip-title"></h3>
+  <p id="tip-body"></p>
+</div>
+
+<script>
+const DATA = {
+  center: {
+    id: 'center',
+    label: 'Calidad en los\nSistemas de\nInformación',
+    def: 'ISO 9000: grado en que las características inherentes cumplen los requisitos',
+    theme: 'gold',
+    type: 'center',
+    tooltip: 'Sistemas de Información',
+    desc: 'Conjunto de componentes interrelacionados que recolectan, procesan, almacenan y distribuyen información para apoyar la toma de decisiones y el control organizacional. (Laudon & Laudon, 2016)'
+  },
+  branches: [
+    {
+      id: 'proyectos',
+      label: '📋 Calidad de\nProyectos',
+      theme: 'teal',
+      tooltip: 'Calidad de Proyectos',
+      desc: 'Abarca la gestión de calidad en la planificación y ejecución de proyectos de software.',
+      children: [
+        { id: 'pmbok', label: 'PMBOK', desc: 'Project Management Body of Knowledge. Guía para gestión de calidad de proyectos.' },
+        { id: 'ieee730', label: 'IEEE 730\n(SQAP)', desc: 'Plan de Garantía de Calidad del Software. Compatible con ISO/IEC/IEEE 12207:2008.' },
+        { id: 'iso12207', label: 'ISO/IEC/IEEE\n12207:2008', desc: 'Estándar del ciclo de vida del software, compatible con IEEE 730.' }
+      ]
+    },
+    {
+      id: 'personas',
+      label: '👥 Calidad de\nPersonas',
+      theme: 'rose',
+      tooltip: 'Calidad de Personas',
+      desc: 'Modelos para mejorar las capacidades individuales y de equipo en el desarrollo de software.',
+      children: [
+        { id: 'psp', label: 'PSP', desc: 'Personal Software Process: modelo de mejora a nivel individual del desarrollador.' },
+        { id: 'tsp', label: 'TSP', desc: 'Team Software Process: modelo de mejora a nivel de equipo de desarrollo.' },
+        { id: 'pcmm', label: 'P-CMM', desc: 'People Capability Maturity Model: gestiona la madurez de las capacidades del personal.' }
+      ]
+    },
+    {
+      id: 'software',
+      label: '💻 Calidad del\nSoftware',
+      theme: 'violet',
+      tooltip: 'Calidad del Software',
+      desc: 'Normas, modelos y metodologías para asegurar la calidad en el proceso de desarrollo y el producto resultante.',
+      children: [
+        { id: 'square', label: 'ISO/IEC 25000\n(SQuaRE)', desc: 'Software Product Quality Requirements and Evaluation. Reemplaza ISO/IEC 9126 e ISO/IEC 14598.' },
+        { id: 'iso24744', label: 'ISO/IEC 24744', desc: 'Metamodelo para metodologías de desarrollo de software.' },
+        { id: 'spem', label: 'SPEM 2.0', desc: 'Software Process Engineering Metamodel, meta modelo de alto nivel para procesos de desarrollo (OMG).' },
+        { id: 'semat', label: 'SEMAT', desc: 'Software Engineering Method and Theory: metodología en tres áreas: cliente, solución y esfuerzo.' },
+        { id: 'scrum', label: 'SCRUM', desc: 'Marco de trabajo ágil que busca la mayor calidad del software resultante.' },
+        { id: 'xp', label: 'XP\n(Progr. Extrema)', desc: 'Extreme Programming: metodología ágil centrada en buenas prácticas de desarrollo.' }
+      ]
+    },
+    {
+      id: 'servicios',
+      label: '⚙️ Calidad de\nServicios TI',
+      theme: 'green',
+      tooltip: 'Calidad de Servicios TI',
+      desc: 'Gestión de servicios de TI orientada a proveedores y organizaciones que subcontratan servicios tecnológicos.',
+      children: [
+        { id: 'itil', label: 'ITIL', desc: 'Information Technology Infrastructure Library: buenas prácticas y procedimientos para calidad de servicios TI.' },
+        { id: 'iso20000', label: 'ISO/IEC 20000', desc: 'Certifica organizaciones en base a ITIL. Gestión de servicios TI. Adaptable a pymes.' },
+        { id: 'verism', label: 'VeriSM', desc: 'Value-Driven Evolving Responsive Integrated Service Management: nuevo enfoque de gestión de servicios TI.' }
+      ]
+    },
+    {
+      id: 'procesos',
+      label: '🔄 Calidad de\nProcesos',
+      theme: 'orange',
+      tooltip: 'Calidad de Procesos de Negocio',
+      desc: 'Modelos y normas para mejorar los procesos internos de las organizaciones de software.',
+      children: [
+        { id: 'iso9001', label: 'ISO 9001', desc: 'Sistema de gestión de calidad aplicable a cualquier tipo y tamaño de organización.' },
+        { id: 'iso90003', label: 'ISO/IEC 90003', desc: 'Directrices para aplicar ISO 9001 a la industria del software.' },
+        { id: 'competisoft', label: 'COMPETISOFT', desc: 'Modelo mexicano para mejorar procesos en pymes de la industria del software.' },
+        { id: 'iso29110', label: 'ISO/IEC 29110', desc: 'Perfiles de ciclo de vida para pequeñas organizaciones (hasta 25 personas).' },
+        { id: 'iso33000', label: 'ISO/IEC 33000\n(SPICE)', desc: 'Calidad de procesos basada en SPICE. Reemplaza ISO/IEC 15504.' },
+        { id: 'cmmi', label: 'CMMI', desc: 'Capability Maturity Model Integration: evalúa madurez de procesos organizacionales.' }
+      ]
+    }
+  ]
+};
+
+const THEME_COLORS = {
+  gold: '#d4a843', teal: '#3ecfcf', rose: '#e05c7a',
+  violet: '#9b72e8', green: '#4ecb82', orange: '#e8844d'
+};
+
+const container = document.getElementById('map-container');
+const svg = document.getElementById('canvas-svg');
+const tooltip = document.getElementById('tooltip');
+const tipTitle = document.getElementById('tip-title');
+const tipBody = document.getElementById('tip-body');
+
+let positions = {};
+
+function createNode(data, type, theme, delay) {
+  const el = document.createElement('div');
+  el.className = `node node-${type} theme-${theme}`;
+  el.id = `node-${data.id}`;
+  el.style.animationDelay = `${delay}s`;
+
+  const label = data.label.replace(/\n/g, '<br>');
+  let inner = '';
+
+  if (type === 'center') {
+    inner = `<div class="node-label">${label}</div><div class="node-def">${data.def}</div>`;
+  } else if (type === 'branch') {
+    inner = `<div class="node-label">${label}</div>`;
+  } else {
+    inner = `<div class="node-label">${label}</div>${data.desc ? `<div class="node-desc">${data.desc.substring(0, 50)}…</div>` : ''}`;
+  }
+
+  el.innerHTML = `<div class="node-inner">${inner}</div>`;
+  container.appendChild(el);
+
+  el.addEventListener('mousemove', (e) => {
+    tipTitle.textContent = data.tooltip || data.label.replace(/\n/g, ' ');
+    tipBody.textContent = data.desc || '';
+    tooltip.classList.add('visible');
+    tooltip.style.left = (e.clientX + 16) + 'px';
+    tooltip.style.top = (e.clientY - 20) + 'px';
+  });
+
+  el.addEventListener('mouseleave', () => tooltip.classList.remove('visible'));
+  return el;
+}
+
+function getCenter(el) {
+  const r = el.getBoundingClientRect();
+  const cr = container.getBoundingClientRect();
+  return {
+    x: r.left - cr.left + r.width / 2,
+    y: r.top - cr.top + r.height / 2
+  };
+}
+
+function drawLine(x1, y1, x2, y2, color, isDashed, delay) {
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', isDashed ? '1.2' : '2');
+  line.setAttribute('opacity', isDashed ? '0.35' : '0.55');
+  if (isDashed) {
+    line.setAttribute('stroke-dasharray', '5 4');
+    line.setAttribute('class', 'connector');
+    line.style.animationDelay = `${delay}s`;
+  } else {
+    line.setAttribute('class', 'connector-main');
+  }
+  svg.appendChild(line);
+}
+
+function layout() {
+  const W = container.offsetWidth;
+  const H = Math.max(container.offsetHeight, 900);
+
+  // CENTER
+  const cx = W / 2, cy = H / 2;
+  const centerEl = document.getElementById('node-center');
+  centerEl.style.left = (cx - centerEl.offsetWidth / 2) + 'px';
+  centerEl.style.top = (cy - centerEl.offsetHeight / 2) + 'px';
+
+  // BRANCHES - 5 directions, skip top to leave header space
+  const branchAngles = [-110, -38, 38, 110, 175]; // degrees
+  const branchR = Math.min(W, H) * 0.28;
+
+  DATA.branches.forEach((branch, i) => {
+    const angle = (branchAngles[i] * Math.PI) / 180;
+    const bx = cx + Math.cos(angle) * branchR;
+    const by = cy + Math.sin(angle) * branchR;
+
+    const bEl = document.getElementById(`node-${branch.id}`);
+    bEl.style.left = (bx - bEl.offsetWidth / 2) + 'px';
+    bEl.style.top = (by - bEl.offsetHeight / 2) + 'px';
+
+    // Children
+    const childR = Math.min(W, H) * 0.16;
+    const count = branch.children.length;
+    const spread = Math.PI * 0.55;
+    const startAngle = angle - spread / 2;
+
+    branch.children.forEach((child, j) => {
+      const t = count === 1 ? 0.5 : j / (count - 1);
+      const cAngle = startAngle + t * spread;
+      const lx = bx + Math.cos(cAngle) * childR;
+      const ly = by + Math.sin(cAngle) * childR;
+
+      const cEl = document.getElementById(`node-${child.id}`);
+      if (cEl) {
+        cEl.style.left = (lx - cEl.offsetWidth / 2) + 'px';
+        cEl.style.top = (ly - cEl.offsetHeight / 2) + 'px';
+      }
+    });
+  });
+}
+
+function drawAllLines() {
+  svg.innerHTML = '';
+  svg.setAttribute('width', container.offsetWidth);
+  svg.setAttribute('height', container.offsetHeight);
+
+  const centerEl = document.getElementById('node-center');
+  const cc = getCenter(centerEl);
+
+  // Pulse circle
+  const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  pulse.setAttribute('cx', cc.x); pulse.setAttribute('cy', cc.y); pulse.setAttribute('r', 0);
+  pulse.setAttribute('fill', 'none'); pulse.setAttribute('stroke', '#d4a843');
+  pulse.setAttribute('stroke-width', '1'); pulse.setAttribute('class', 'pulse-circle');
+  svg.appendChild(pulse);
+
+  DATA.branches.forEach((branch, i) => {
+    const bEl = document.getElementById(`node-${branch.id}`);
+    const bc = getCenter(bEl);
+    const color = THEME_COLORS[branch.theme];
+
+    drawLine(cc.x, cc.y, bc.x, bc.y, color, false, i * 0.1);
+
+    branch.children.forEach((child, j) => {
+      const cEl = document.getElementById(`node-${child.id}`);
+      if (cEl) {
+        const lc = getCenter(cEl);
+        drawLine(bc.x, bc.y, lc.x, lc.y, color, true, i * 0.15 + j * 0.05);
+      }
+    });
+  });
+}
+
+// Build nodes
+createNode(DATA.center, 'center', 'gold', 0);
+DATA.branches.forEach((branch, i) => {
+  createNode({ id: branch.id, label: branch.label, tooltip: branch.tooltip, desc: branch.desc }, 'branch', branch.theme, 0.1 + i * 0.1);
+  branch.children.forEach((child, j) => {
+    createNode({ ...child, tooltip: child.label.replace(/\n/g, ' ') }, 'leaf', branch.theme, 0.2 + i * 0.1 + j * 0.05);
+  });
+});
+
+// Set container height
+function setHeight() {
+  const W = container.offsetWidth;
+  container.style.height = Math.max(W * 0.85, 800) + 'px';
+}
+
+setHeight();
+layout();
+setTimeout(() => { drawAllLines(); }, 50);
+window.addEventListener('resize', () => { setHeight(); layout(); drawAllLines(); });
+</script>
+</body>
+</html>
